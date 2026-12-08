@@ -231,7 +231,7 @@ func generateBasicIssuanceTestVector(t *testing.T, client *BasicPublicClient, is
 	if err != nil {
 		t.Error(err)
 	}
-	blind := blindInt.Bytes()
+	blind := blindInt.FillBytes(make([]byte, (tokenPublicKey.N.BitLen()+7)/8))
 
 	requestState, err := client.CreateTokenRequestWithBlind(challenge, nonce, tokenKeyID, tokenPublicKey, blind, salt)
 	if err != nil {
