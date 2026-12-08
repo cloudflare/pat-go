@@ -405,7 +405,7 @@ func (i innerGenerate) CreateTokenRequest(challenge []byte, nonce nonceOption) (
 		if err != nil {
 			return nil, err
 		}
-		blind := blindInt.Bytes()
+		blind := blindInt.FillBytes(make([]byte, (tokenPublicKey.N.BitLen()+7)/8))
 		requestState, err := client.CreateTokenRequestWithBlind(challenge, nonce.nonce, tokenKeyID, tokenPublicKey, blind, salt)
 		if err != nil {
 			return nil, err
