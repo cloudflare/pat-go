@@ -659,7 +659,7 @@ func verifyBasicPrivateIssuanceTestVector(t *testing.T, vector BatchedIssuanceTe
 	tokenGenerate := make([]innerGenerate, len(vector.issuance))
 	requestStates := make([]tokenRequestState, len(vector.issuance))
 	requests := make([]tokens.TokenRequestWithDetails, len(vector.issuance))
-	issuers := make([]Issuer, len(vector.issuance))
+	issuers := make([]Issuer, 0, len(vector.issuance))
 	for i, issuance := range vector.issuance {
 		switch issuance.tokenType {
 		case private.BasicPrivateTokenType:
@@ -673,7 +673,9 @@ func verifyBasicPrivateIssuanceTestVector(t *testing.T, vector BatchedIssuanceTe
 				t.Fatal(err)
 			}
 			issuer := private.NewBasicPrivateIssuer(sk)
-			issuers[i] = newBasicIssuer(*issuer)
+			if issuance.token != nil {
+				issuers = append(issuers, newBasicIssuer(*issuer))
+			}
 			client := private.NewBasicPrivateClient()
 			requestState, err := client.CreateTokenRequestWithBlind(challengeEnc, issuance.nonce, issuer.TokenKeyID(), issuer.TokenKey(), issuance.blind)
 			if err != nil {
@@ -698,7 +700,9 @@ func verifyBasicPrivateIssuanceTestVector(t *testing.T, vector BatchedIssuanceTe
 				t.Fatal(err)
 			}
 			issuer := private.NewRistrettoPrivateIssuer(sk)
-			issuers[i] = newBasicIssuer(*issuer)
+			if issuance.token != nil {
+				issuers = append(issuers, newBasicIssuer(*issuer))
+			}
 			client := private.NewRistrettoPrivateClient()
 			requestState, err := client.CreateTokenRequestWithBlind(challengeEnc, issuance.nonce, issuer.TokenKeyID(), issuer.TokenKey(), issuance.blind)
 			if err != nil {
@@ -720,7 +724,9 @@ func verifyBasicPrivateIssuanceTestVector(t *testing.T, vector BatchedIssuanceTe
 			}
 			sk := util.MustUnmarshalPrivateKey(issuance.skS)
 			issuer := type2.NewBasicPublicIssuer(sk)
-			issuers[i] = newBasicIssuer(*issuer)
+			if issuance.token != nil {
+				issuers = append(issuers, newBasicIssuer(*issuer))
+			}
 			client := &type2.BasicPublicClient{}
 			requestState, err := client.CreateTokenRequestWithBlind(challengeEnc, issuance.nonce, issuer.TokenKeyID(), issuer.TokenKey(), issuance.blind, issuance.salt)
 			if err != nil {
@@ -742,7 +748,7 @@ func verifyBasicPrivateIssuanceTestVector(t *testing.T, vector BatchedIssuanceTe
 
 	tokenRequest, err := client.CreateTokenRequest(requests)
 	if err != nil {
-		t.Error(err)
+		t.Fatal(err)
 	}
 	if !bytes.Equal(tokenRequest.Marshal(), vector.tokenRequest) {
 		t.Fatal("TokenRequest mismatch")
@@ -750,26 +756,38 @@ func verifyBasicPrivateIssuanceTestVector(t *testing.T, vector BatchedIssuanceTe
 
 	batchedResps, err := issuer.EvaluateBatch(tokenRequest)
 	if err != nil {
-		t.Error(err)
+		t.Fatal(err)
 	}
-	// some issuer response are non deterministic, so we cannot check them
+	// some issuer responses are non-deterministic, so finalize both the vector and live responses
 
-	resps, err := UnmarshalBatchedTokenResponses(batchedResps)
-	if err != nil {
-		t.Error(err)
-	}
-
-	for i, resp := range resps {
-		option, err := requestStates[i].FinalizeToken(resp)
+	for _, encodedResp := range [][]byte{vector.tokenResponse, batchedResps} {
+		resps, err := UnmarshalBatchedTokenResponses(encodedResp)
 		if err != nil {
-			t.Error(err)
+			t.Fatal(err)
 		}
-		issuance := vector.issuance[i]
+		if len(resps) != len(vector.issuance) {
+			t.Fatalf("TokenResponse count mismatch: got %d, want %d", len(resps), len(vector.issuance))
+		}
 
-		switch issuance.tokenType {
-		case private.BasicPrivateTokenType, private.RistrettoPrivateTokenType, type2.BasicPublicTokenType:
-			if !bytes.Equal(option.token.Marshal(), issuance.token.Marshal()) {
-				t.Fatal("Token mismatch")
+		for i, resp := range resps {
+			issuance := vector.issuance[i]
+			if issuance.token == nil {
+				if len(resp) != 0 {
+					t.Fatalf("expected absent response at index %d", i)
+				}
+				continue
+			}
+
+			option, err := requestStates[i].FinalizeToken(resp)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			switch issuance.tokenType {
+			case private.BasicPrivateTokenType, private.RistrettoPrivateTokenType, type2.BasicPublicTokenType:
+				if !bytes.Equal(option.token.Marshal(), issuance.token.Marshal()) {
+					t.Fatal("Token mismatch")
+				}
 			}
 		}
 	}
