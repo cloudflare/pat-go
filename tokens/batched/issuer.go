@@ -45,30 +45,17 @@ func NewBasicBatchedIssuer(issuersArgs ...Issuer) *BasicBatchedIssuer {
 }
 
 func (i BasicBatchedIssuer) EvaluateBatch(req *BatchedTokenRequest) ([]byte, error) {
-	RESPONSE_ERROR := []byte{0}
-
 	responses := make([][]byte, len(req.token_requests))
 	for iReq, req := range req.token_requests {
-		token_type := req.Type()
-		issuers, ok := i.issuers[token_type]
-		if !ok {
-			// token type not supported
-			responses[iReq] = RESPONSE_ERROR
-		} else {
-			// in case no issuer is found
-			responses[iReq] = RESPONSE_ERROR
-
-			for _, issuer := range issuers {
-				issuerKey := issuer.TokenKeyID()
-				if req.TruncatedTokenKeyID() != issuerKey[len(issuerKey)-1] {
-					continue
-				}
-				req := req.(tokens.TokenRequest)
-				resp, err := issuer.Evaluate(req)
-				if err == nil {
-					responses[iReq] = resp
-					break
-				}
+		for _, issuer := range i.issuers[req.Type()] {
+			issuerKey := issuer.TokenKeyID()
+			if req.TruncatedTokenKeyID() != issuerKey[len(issuerKey)-1] {
+				continue
+			}
+			resp, err := issuer.Evaluate(req.(tokens.TokenRequest))
+			if err == nil {
+				responses[iReq] = resp
+				break
 			}
 		}
 	}
