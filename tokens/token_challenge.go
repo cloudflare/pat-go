@@ -73,7 +73,9 @@ func UnmarshalTokenChallenge(data []byte) (TokenChallenge, error) {
 	if !s.ReadUint16LengthPrefixed(&originInfo) {
 		return TokenChallenge{}, fmt.Errorf("invalid TokenRequest encoding")
 	}
-	challenge.OriginInfo = strings.Split(string(originInfo), ",")
+	if !originInfo.Empty() {
+		challenge.OriginInfo = strings.Split(string(originInfo), ",")
+	}
 
 	return challenge, nil
 }
