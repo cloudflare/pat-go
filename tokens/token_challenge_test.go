@@ -387,3 +387,21 @@ func TestVectorVerifyToken(t *testing.T) {
 
 	verifyTokenTestVectors(t, encoded)
 }
+
+func TestTokenChallengeMarshalNoOrigin(t *testing.T) {
+	context := make([]byte, 32)
+	util.MustRead(t, rand.Reader, context)
+
+	challenge := createTokenChallenge(0x0002, context, "issuer.example", nil)
+	recoveredChallenge, err := UnmarshalTokenChallenge(challenge.Marshal())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if len(recoveredChallenge.OriginInfo) != 0 {
+		t.Fatalf("Expected no origins, got %q", recoveredChallenge.OriginInfo)
+	}
+	if !challenge.Equals(recoveredChallenge) {
+		t.Fatal("Failed to deserialize challenge without origins")
+	}
+}
